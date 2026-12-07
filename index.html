@@ -448,13 +448,14 @@
 <div class="modal-overlay" id="leaveModal">
   <div class="modal">
     <h2>기간 근태 관리</h2>
-    <p>장기 연차/병가 등을 등록하세요. 분석 시 자동 반영됩니다.</p>
+    <p>장기 연차/리프레시/병가 등을 등록하세요. 분석 시 자동 반영됩니다.</p>
     <div id="leaveList"></div>
     <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center">
       <select id="leaveName" style="padding:6px 8px; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem">
       </select>
       <select id="leaveType" style="padding:6px 8px; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem">
         <option value="연차">연차</option>
+        <option value="리프레시">리프레시</option>
         <option value="병가">병가</option>
         <option value="공가">공가</option>
         <option value="반차">반차</option>
@@ -636,6 +637,13 @@ function deleteLeave(idx) {
   renderLeaveList();
 }
 
+// 표기 통일: '대체 휴무' → '대휴', '리프레쉬/리프레시 (휴가)' → '리프레시'
+function normalizeLeaveType(raw) {
+  if (/대체\s*휴무/.test(raw)) return '대휴';
+  if (/리프레[시쉬]/.test(raw)) return '리프레시';
+  return raw;
+}
+
 function getLeaveForDate(name, targetDate) {
   const leaves = getLeaves();
   const t = targetDate.getTime();
@@ -728,7 +736,7 @@ function analyze() {
       const stripped = line.trim().startsWith('RE:') ? line.trim().slice(3).trim() : line.trim();
       // Pattern: "N월 M일 ~ N월 M일 대체 휴무" or "N월 M일 ~ M일 연차" etc.
       const rangeMatch = stripped.match(
-        /(\d{1,2})월\s*(\d{1,2})일\s*~\s*(?:(\d{1,2})월\s*)?(\d{1,2})일[^]*?(연차|병가|공가|오전반차|오후반차|반차|대체\s*휴무|대휴)/
+        /(\d{1,2})월\s*(\d{1,2})일\s*~\s*(?:(\d{1,2})월\s*)?(\d{1,2})일[^]*?(연차|리프레[시쉬](?:\s*휴가)?|병가|공가|오전반차|오후반차|반차|대체\s*휴무|대휴)/
       );
       if (!rangeMatch) continue;
       const fromMonth = parseInt(rangeMatch[1]);
@@ -736,7 +744,7 @@ function analyze() {
       const toMonth   = rangeMatch[3] ? parseInt(rangeMatch[3]) : fromMonth;
       const toDay     = parseInt(rangeMatch[4]);
       const rawType   = rangeMatch[5];
-      const leaveType = /대체\s*휴무/.test(rawType) ? '대휴' : rawType;
+      const leaveType = normalizeLeaveType(rawType);
 
       const pad = n => String(n).padStart(2, '0');
       const fromStr = `${chatYear}-${pad(fromMonth)}-${pad(fromDay)}`;
@@ -972,12 +980,12 @@ function parseCheckinInfo(lines, targetMonth, targetDay, targetDate, chatDate, w
     if (/퇴근/.test(reStripped)) continue;
 
     const hourMatch = reStripped.match(/(\d{1,2})\s*(출근|출)/);
-    const noteMatch = reStripped.match(/(연차|병가|공가|오전반차|오후반차|반차|대체\s*휴무|대휴)/);
+    const noteMatch = reStripped.match(/(연차|리프레[시쉬](?:\s*휴가)?|병가|공가|오전반차|오후반차|반차|대체\s*휴무|대휴)/);
 
     if (!hourMatch && !noteMatch) continue;
 
     if (hourMatch) hour = parseInt(hourMatch[1]);
-    if (noteMatch) note = /대체\s*휴무/.test(noteMatch[1]) ? '대휴' : noteMatch[1];
+    if (noteMatch) note = normalizeLeaveType(noteMatch[1]);
   }
 
   return hour !== null || note !== null ? { hour, note } : null;
